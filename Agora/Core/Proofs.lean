@@ -1004,7 +1004,15 @@ structure CrossIssuer where
 /-- What the engine guarantees of an issuer: rule 2a, `held · 10 000 ≤ issued · maxCrossHoldingBps`
 (I8; `crossHeld` also counts open buy orders, so it bounds `held`); the treasury limit,
 `treasury · 10 000 ≤ issued · maxTreasuryBps`, so `(10 000 − τ) · issued ≤ 10 000 · out`; and
-`b = ⌊nav / out⌋`, so `b · out ≤ nav`. -/
+`b = ⌊nav / out⌋`, so `b · out ≤ nav`.
+
+The engine guarantees this with `held` at the next point but `issued`, `out` and `nav` at the
+point `b` was computed, except in two cases. If `Y` issues shares between the two points and AGs
+buy them, `held` is bounded by the larger `issued` of the next point: for that step the factor is
+up to `issued' / issued ≤ 1 + maxIssueBpsPer7Days / 10 000` times larger (1.1 with the defaults).
+The issue limit caps these factors at that much over any 7 days together, so the total stays
+bounded and does not compound. If `Y`'s NAV is negative, its BVPS is floored at 1 cent and `b · out ≤ nav` fails, but
+its holders count at most `held · 1.1` cents of it, a negligible amount. -/
 def CrossIssuer.Ok (α τ : Nat) (y : CrossIssuer) : Prop :=
   y.held * 10000 ≤ y.issued * α ∧ (10000 - τ) * y.issued ≤ 10000 * y.out ∧ y.b * y.out ≤ y.nav
 
@@ -1072,7 +1080,11 @@ hold at every point and `maxCrossHoldingBps · (10 000 + maxMarkupBps) < (10 000
 10 000` (`WorldConfig.validate`), the total NAV never exceeds
 `max (total 0, D · c / (D − K))`, at every valuation point and whatever the marks are; each AG's
 NAV is part of it and its BVPS at most its NAV over its outstanding shares. With the stake limit
-alone (rules version 3), `K` could reach `D` and more (design §3.12, the ring of nine AGs). -/
+alone (rules version 3), `K` could reach `D` and more (design §3.12, the ring of nine AGs).
+
+`hstep` with a constant `c` is an assumption: it holds while no new money comes in. Bond interest,
+trades with the house funds and the cash in lieu of a liquidation add money, which raises `c` and
+with it the bound; none of them depends on the cross-holdings. -/
 theorem crossHoldings_bounded (d u α τ c : Nat) (hK : α * (10000 + u) < (10000 - τ) * 10000)
     (total : Nat → Nat) (issuers : Nat → List CrossIssuer)
     (hok : ∀ n, ∀ y ∈ issuers n, y.Ok α τ)

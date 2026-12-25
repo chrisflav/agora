@@ -343,7 +343,17 @@ any length included. A world's configuration must keep `κ < 1` (otherwise `422 
 Then, while no new money comes in, the AGs' total NAV, and with it every BVPS, stays below
 `max(NAV₀, C / (1 − κ))` at every valuation point, with `C` the AGs' cash and bonds
 (`Proofs.crossHoldings_bounded`): circular holdings can at most count each other's book values
-like any other holding, never compound them.
+like any other holding, never compound them. "No new money" means that `C` is held constant:
+bond interest, trades with the house funds and the cash in lieu of a liquidation add money, which
+raises `C` and with it the bound, independently of the cross-holdings. Two cases are covered with a
+slightly larger factor. If `Y` issues shares and sells them to AGs between two valuation points,
+the limit at the second point uses the larger `issued Y`, while `BVPS_prev Y` refers to the
+outstanding shares of the first, so that one step passes on up to
+`κ · (1 + maxIssueBpsPer7Days / 10 000)` (0.67 with the defaults); the issue limit caps the extra factor of all such steps within 7 days
+together at `1 + maxIssueBpsPer7Days / 10 000`, so the total stays bounded and still does not
+compound. An AG with a
+negative NAV has its BVPS floored at 1 cent, so its holders count at most `held · 1.1` cents of
+it, a negligible amount.
 
 **Why the market price, and why a floor?** Valuing holdings at book value (the default of rules
 version 2) made the market price irrelevant for scores: trading could only harvest the house

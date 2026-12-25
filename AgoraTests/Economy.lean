@@ -803,9 +803,9 @@ def ringWorld (stake : Nat) : IO Sim := do
 
 /-- Two holders of each AG trade 500 shares (the minimum volume) between them in every round from
 `roundAt 8`, up the ±10 % band to A$ 16 and then for more than two hours at A$ 16: the mark and the
-mark an hour ago of every AG become 1 600. Returns the state after the last pumped round. -/
-def ringPump (sim : Sim) : IO Sim := do
-  let prices := [1100, 1200, 1300, 1400, 1500] ++ List.replicate 14 1600
+mark an hour ago of every AG become 1 600. `prices` replaces that schedule. Returns the state after the last pumped round. -/
+def ringPump (sim : Sim)
+    (prices : List Nat := [1100, 1200, 1300, 1400, 1500] ++ List.replicate 14 1600) : IO Sim := do
   let mut sim := sim
   let mut r := 8
   for p in prices do
@@ -819,6 +819,11 @@ def ringPump (sim : Sim) : IO Sim := do
     sim ← sim.round (r + 1)
     r := r + 1
   return sim
+
+/-- A pump that never stops rising: each round's price is 10 % above the last one's, the top of the
+±10 % band rounded down to the tick grid, starting at A$ 11. -/
+def risingPrices (rounds : Nat) : List Nat :=
+  (List.range rounds).map fun i => (List.range i).foldl (fun p _ => roundDown (p * 11 / 10)) 1100
 
 def ringBvps (sim : Sim) : List Int := ringSyms.map fun sym => (comp sim sym).bvpsPrev
 
@@ -871,7 +876,24 @@ def crossHoldingTests : List Test := [
     -- NAV = cash + 48 000 · min(1 600, 1.1 · BVPS): about 1 100, within 1.1 · P₀ plus rounding
     for x in bs do
       expect (x ≤ 1110) s!"BVPS {x} ≤ 1 110"
+    expect (bs.any (· > 1050)) "the pump counts, up to the cap",
+  test "§3.4.2 the ring at 48 % per AG: a pump that keeps rising does not compound book values" do
+    -- with the stake limit alone (rules version 3, 96 % per AG) such a pump raised every BVPS by
+    -- 6–8 % per valuation point, from 999 to 1 849 in 17 rounds and still rising; with the
+    -- cross-holding limit it stays at about the cap above book (1 096 at a mark of 13 894)
+    let sim ← ringWorld 12000
+    let sim ← ringPump sim (risingPrices 30)
+    let b := comp sim "AAA"
+    expect (b.mark > 10000) s!"the mark {b.mark} rose far above book"
+    expect (b.markPrev > 5000) s!"the mark an hour ago {b.markPrev} too"
+    let bs := ringBvps sim
+    for x in bs do
+      expect (x ≤ 1110) s!"BVPS {x} ≤ 1 110"
     expect (bs.any (· > 1050)) "the pump counts, up to the cap"
+    -- more rounds at the stale marks change nothing
+    let sim ← sim.round 60
+    for x in ringBvps sim do
+      expect (x ≤ 1110) s!"BVPS {x} ≤ 1 110 later"
 ]
 
 def tests : List Test :=
